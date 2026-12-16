@@ -15,11 +15,11 @@ curl https://raw.githubusercontent.com/fntyler/pretext/main/setup-env.sh | sh
 
 ```sh
 $ cd ~/do/pretext
-$ ansible-playbooks playbooks/base.yml
-$ ansible-playbooks playbooks/xdg.yml
-$ ansible-playbooks playbooks/browser.yml
-$ ansible-playbooks playbooks/neovim.yml --ask-become-pass
-$ ansible-playbooks playbooks/repo.yml
+$ ansible-playbook playbooks/base.yml
+$ ansible-playbook playbooks/xdg.yml
+$ ansible-playbook playbooks/browser.yml
+$ ansible-playbook playbooks/neovim.yml --ask-become-pass
+$ ansible-playbook playbooks/repo.yml
 # any other playbooks
 ```
 
