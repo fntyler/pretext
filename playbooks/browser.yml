@@ -8,73 +8,113 @@
         file: vars/base.yml
       tags: always
 
+    # Mozilla repo
+    - name: browser Install python3-debian (for deb822_repository)
+      become: true
+      ansible.builtin.apt:
+        name: python3-debian
+        state: present
+
     - name: browser Firefox signing-key
       become: true
       ansible.builtin.get_url:
         url: https://packages.mozilla.org/apt/repo-signing-key.gpg
         dest: /etc/apt/keyrings/packages.mozilla.org.asc
+        mode: '0644'
         checksum: sha256:3ce6a27fe0538464191eebb9ff1a0b8a269af16d872524822b25198328263e84
+
+    - name: browser Remove legacy Mozilla .list files
+      become: true
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/apt/sources.list.d/mozilla.list
+        - /etc/apt/sources.list.d/mozilla.list.list
+        - /etc/apt/sources.list.d/mozilla.list.distUpgrade
+        - /etc/apt/sources.list.d/mozilla.list.list.distUpgrade
 
     - name: browser Firefox repo
       become: true
-      ansible.builtin.apt_repository:
-        repo: "deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://packages.mozilla.org/apt mozilla main"
-        filename: mozilla.list
+      ansible.builtin.deb822_repository:
+        name: mozilla
+        types: deb
+        uris: https://packages.mozilla.org/apt
+        suites: mozilla
+        components: main
+        signed_by: /etc/apt/keyrings/packages.mozilla.org.asc
+        enabled: true
         state: present
+
+    # APT pins
+    - name: browser Add apt preference for firefox
+      become: true
+      ansible.builtin.copy:
+        dest: /etc/apt/preferences.d/mozilla
+        mode: '0644'
+        content: |
+          Package: *
+          Pin: origin packages.mozilla.org
+          Pin-Priority: 1000
+
+          Package: firefox*
+          Pin: release o=Ubuntu
+          Pin-Priority: -1
+
+    - name: browser Add apt preference for snapd
+      become: true
+      ansible.builtin.copy:
+        dest: /etc/apt/preferences.d/snapd-no-mo
+        mode: '0644'
+        content: |
+          Package: snapd
+          Pin: release a=*
+          Pin-Priority: -1
+
+    # Remove snap only if present
+    - name: browser Gather service facts
+      ansible.builtin.service_facts:
+
+    - name: browser Check for snap binary
+      ansible.builtin.stat:
+        path: /usr/bin/snap
+      register: _snap_bin
 
     - name: browser Remove firefox snap
       become: true
       community.general.snap:
         name: firefox
         state: absent
-      register: _remove_firefox_snap_result
-      failed_when: "'Failed to find required executable' not in _remove_firefox_snap_result.msg"
+      when: _snap_bin.stat.exists
 
     - name: browser Disable and stop snapd
       become: true
       ansible.builtin.systemd_service:
-        name: snapd
+        name: "{{ item }}"
         enabled: false
         state: stopped
+      loop:
+        - snapd.socket
+        - snapd.service
+      when: item in ansible_facts.services or
+            (item ~ '') in (ansible_facts.services | dict2items | map(attribute='key') | list)
 
-    - name: browser Firefox Remove snapd
+    - name: browser Remove snapd
       become: true
       ansible.builtin.apt:
-        package:
-          - snapd
+        name: snapd
         state: absent
+        purge: true
 
-    - name: browser Add apt preference for firefox
-      become: true
-      ansible.builtin.blockinfile:
-        path: /etc/apt/preferences.d/mozilla
-        create: true
-        mode: '0644'
-        block: |
-          Package: *
-          Pin: origin packages.mozilla.org
-          Pin-Priority: 1000
-
-    - name: browser Add apt preference for snapd
-      become: true
-      ansible.builtin.blockinfile:
-        path: /etc/apt/preferences.d/snapd-no-mo
-        create: true
-        mode: '0644'
-        block: |
-          Package: snapd
-          Pin: release a=*
-          Pin-Priority: -1
-
-    - name: browser Install package but as deb
+    # Install
+    - name: browser Install firefox as deb
       become: true
       ansible.builtin.apt:
-        package:
-          - firefox
+        name: firefox
         state: present
         update_cache: true
 
-    - name: browser Remove dir
+    - name: browser Remove snap dir
       ansible.builtin.file:
         path: "{{ local.home }}/snap"
         state: absent
